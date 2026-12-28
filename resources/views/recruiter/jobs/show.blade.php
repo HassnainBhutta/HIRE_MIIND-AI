@@ -17,6 +17,10 @@
             </p>
         </div>
         <div class="d-flex flex-wrap gap-2">
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="copy-recruiter-job-link"
+                    data-url="{{ route('jobs.show', $job) }}">
+                <i class="bi bi-link-45deg me-1"></i><span>Copy Share Link</span>
+            </button>
             <a href="{{ route('jobs.show', $job) }}" class="btn btn-outline-secondary btn-sm">
                 <i class="bi bi-box-arrow-up-right me-1"></i>Public Page
             </a>
@@ -91,11 +95,26 @@
             data-min-match-score="{{ $job->min_match_score }}"
             data-applications-url="{{ route('recruiter.api.jobs.applications.index', $job) }}"
             data-stage-url-template="{{ url('/recruiter/api/applications/__ID__/stage') }}"
+            data-notes-url-template="{{ url('/recruiter/api/applications/__ID__/notes') }}"
             data-analysis-url-template="{{ url('/recruiter/api/applications/__ID__/analysis') }}"
+            data-reanalyze-url-template="{{ url('/recruiter/api/applications/__ID__/reanalyze') }}"
+            data-export-url="{{ route('recruiter.jobs.export', $job) }}"
             data-csrf-token="{{ csrf_token() }}"
         ></div>
 
         @push('scripts')
+            <script>
+                document.getElementById('copy-recruiter-job-link')?.addEventListener('click', async function () {
+                    try {
+                        await navigator.clipboard.writeText(this.dataset.url);
+                        const label = this.querySelector('span');
+                        if (label) {
+                            label.textContent = 'Copied!';
+                            setTimeout(() => (label.textContent = 'Copy Share Link'), 2000);
+                        }
+                    } catch {}
+                });
+            </script>
             @viteReactRefresh
             @vite('resources/js/ats-board.jsx')
         @endpush

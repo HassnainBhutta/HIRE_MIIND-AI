@@ -75,6 +75,7 @@
             data-state-url="{{ route('interview.api.state', $interview->access_token) }}"
             data-start-url="{{ route('interview.api.start', $interview->access_token) }}"
             data-message-url="{{ route('interview.api.message', $interview->access_token) }}"
+            data-tab-switch-url="{{ route('interview.api.tab-switch', $interview->access_token) }}"
             data-jobs-url="{{ route('jobs.index') }}"
             data-logo-url="{{ asset('images/logo.png') }}"
             data-csrf-token="{{ csrf_token() }}"

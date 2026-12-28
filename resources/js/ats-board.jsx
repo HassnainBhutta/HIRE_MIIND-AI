@@ -11,7 +11,10 @@ if (container) {
         minMatchScore: Number(container.dataset.minMatchScore || 70),
         applicationsUrl: container.dataset.applicationsUrl,
         stageUrlTemplate: container.dataset.stageUrlTemplate,
+        notesUrlTemplate: container.dataset.notesUrlTemplate,
         analysisUrlTemplate: container.dataset.analysisUrlTemplate,
+        reanalyzeUrlTemplate: container.dataset.reanalyzeUrlTemplate,
+        exportUrl: container.dataset.exportUrl,
         csrfToken:
             container.dataset.csrfToken ||
             document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ||

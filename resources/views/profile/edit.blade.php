@@ -26,10 +26,16 @@
             <div class="card p-4">
                 <h2 class="h6 fw-semibold text-uppercase text-muted mb-3">Account Summary</h2>
                 <div class="d-flex align-items-center gap-3 mb-3">
-                    <div class="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center fw-bold fs-4"
-                         style="width: 52px; height: 52px;">
-                        {{ strtoupper(substr(Auth::user()->name, 0, 1)) }}
-                    </div>
+                    @if (Auth::user()->avatarUrl())
+                        <img src="{{ Auth::user()->avatarUrl() }}" alt="{{ Auth::user()->name }}"
+                             class="rounded-circle border object-fit-cover flex-shrink-0"
+                             style="width: 52px; height: 52px;">
+                    @else
+                        <div class="rounded-circle bg-primary d-flex align-items-center justify-content-center fw-bold fs-4 flex-shrink-0"
+                             style="width: 52px; height: 52px; color: #1c120c;">
+                            {{ Auth::user()->initial() }}
+                        </div>
+                    @endif
                     <div>
                         <div class="fw-semibold">{{ Auth::user()->name }}</div>
                         <div class="small text-muted">{{ Auth::user()->email }}</div>

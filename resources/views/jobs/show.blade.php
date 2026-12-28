@@ -2,6 +2,14 @@
 
 @section('title', $job->title . ' — ' . config('app.name'))
 
+@push('meta')
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="{{ $job->title }} — {{ $job->recruiter->company_name ?? config('app.name') }}">
+    <meta property="og:description" content="{{ \Illuminate\Support\Str::limit(strip_tags($job->description), 160) }}">
+    <meta property="og:url" content="{{ route('jobs.show', $job) }}">
+    <meta property="og:image" content="{{ asset('images/logo.png') }}">
+@endpush
+
 @section('header')
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2">
         <div>
@@ -18,6 +26,12 @@
                 <i class="bi bi-building me-1"></i>{{ $job->recruiter->company_name ?? $job->recruiter->name }}
                 &middot; Posted {{ $job->created_at->diffForHumans() }}
             </div>
+        </div>
+        <div>
+            <button type="button" class="btn btn-outline-primary btn-sm" id="copy-public-job-link"
+                    data-url="{{ route('jobs.show', $job) }}">
+                <i class="bi bi-share me-1"></i><span>Copy Job Link</span>
+            </button>
         </div>
     </div>
 @endsection
@@ -130,3 +144,18 @@
         </div>
     </div>
 @endsection
+
+@push('scripts')
+    <script>
+        document.getElementById('copy-public-job-link')?.addEventListener('click', async function () {
+            try {
+                await navigator.clipboard.writeText(this.dataset.url);
+                const label = this.querySelector('span');
+                if (label) {
+                    label.textContent = 'Link Copied!';
+                    setTimeout(() => (label.textContent = 'Copy Job Link'), 2000);
+                }
+            } catch {}
+        });
+    </script>
+@endpush

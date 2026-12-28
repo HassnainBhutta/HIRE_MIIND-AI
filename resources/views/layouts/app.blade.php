@@ -7,6 +7,7 @@
 
     <title>@yield('title', config('app.name', 'HIRE_MIIND AI'))</title>
     <link rel="icon" type="image/png" href="{{ asset('images/logo.png') }}">
+    @stack('meta')
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -210,6 +211,22 @@
         footer {
             background-color: #fffdf9;
             border-top: 1px solid var(--hm-border);
+        }
+        @media print {
+            nav, footer, .btn, .btn-close, .modal-footer, .alert-dismissible {
+                display: none !important;
+            }
+            .modal {
+                position: static !important;
+                display: block !important;
+            }
+            .modal-dialog {
+                max-width: 100% !important;
+                margin: 0 !important;
+            }
+            .modal-backdrop {
+                display: none !important;
+            }
         }
     </style>
     @stack('styles')

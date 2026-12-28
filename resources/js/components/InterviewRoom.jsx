@@ -21,9 +21,10 @@ function TypingIndicator() {
     );
 }
 
-export default function InterviewRoom({ stateUrl, startUrl, messageUrl, jobsUrl, logoUrl, csrfToken }) {
+export default function InterviewRoom({ stateUrl, startUrl, messageUrl, tabSwitchUrl, jobsUrl, logoUrl, csrfToken }) {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
+    const [tabNotice, setTabNotice] = useState(false);
     const [interview, setInterview] = useState(null);
     const [input, setInput] = useState('');
     const [starting, setStarting] = useState(false);
@@ -64,6 +65,29 @@ export default function InterviewRoom({ stateUrl, startUrl, messageUrl, jobsUrl,
     useEffect(() => {
         bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
     }, [interview?.messages?.length, sending]);
+
+    // Track tab switches during active in-progress interview
+    useEffect(() => {
+        if (!tabSwitchUrl || interview?.status !== 'in_progress') return;
+
+        const onVisibilityChange = () => {
+            if (document.hidden) {
+                setTabNotice(true);
+                fetch(tabSwitchUrl, {
+                    method: 'POST',
+                    headers: {
+                        Accept: 'application/json',
+                        'X-CSRF-TOKEN': csrfToken,
+                    },
+                    credentials: 'same-origin',
+                    keepalive: true,
+                }).catch(() => {});
+            }
+        };
+
+        document.addEventListener('visibilitychange', onVisibilityChange);
+        return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+    }, [interview?.status, tabSwitchUrl, csrfToken]);
 
     const handleStart = async () => {
         setStarting(true);
@@ -258,6 +282,16 @@ export default function InterviewRoom({ stateUrl, startUrl, messageUrl, jobsUrl,
                                 {error}
                             </span>
                             <button type="button" className="btn-close btn-sm" onClick={() => setError('')} />
+                        </div>
+                    )}
+
+                    {tabNotice && interview.status === 'in_progress' && (
+                        <div className="alert alert-warning py-2 small d-flex justify-content-between align-items-center mb-3">
+                            <span>
+                                <i className="bi bi-shield-exclamation me-2" />
+                                Tab switch detected. Please remain in this interview window until all questions are completed.
+                            </span>
+                            <button type="button" className="btn-close btn-sm" onClick={() => setTabNotice(false)} />
                         </div>
                     )}
 

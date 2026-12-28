@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\MailjetService;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -28,7 +29,7 @@ class RegisteredUserController extends Controller
      *
      * @throws ValidationException
      */
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, MailjetService $mailjet): RedirectResponse
     {
         $validated = $request->validate(
             [
@@ -47,6 +48,8 @@ class RegisteredUserController extends Controller
         $role = $validated['role'] ?? 'candidate';
         $companyName = $role === 'recruiter' ? trim((string) ($validated['company_name'] ?? '')) : null;
 
+        $otp = (string) random_int(100000, 999999);
+
         $user = User::create([
             'name' => $validated['name'],
             'email' => $validated['email'],
@@ -55,10 +58,24 @@ class RegisteredUserController extends Controller
             'password' => Hash::make($validated['password']),
         ]);
 
+        $user->forceFill([
+            'registration_otp' => Hash::make($otp),
+            'registration_otp_expires_at' => now()->addMinutes(10),
+        ])->save();
+
         event(new Registered($user));
+
+        $sent = $mailjet->sendRegistrationOtp($user, $otp);
 
         Auth::login($user);
 
-        return redirect(route($user->homeRouteName(), absolute: false));
+        return redirect()
+            ->route('otp.notice')
+            ->with(
+                'status',
+                $sent
+                    ? 'Account created! Enter the 6-digit OTP sent to ' . $user->email . ' to activate your account.'
+                    : 'Account created! Please verify your email with the 6-digit OTP.'
+            );
     }
 }

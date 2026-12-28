@@ -70,12 +70,38 @@ function SkillChips({ skills, variant = 'matched', limit = 3 }) {
     );
 }
 
+function CandidateAvatar({ candidate, size = 34 }) {
+    if (candidate?.avatar_url) {
+        return (
+            <img
+                src={candidate.avatar_url}
+                alt={candidate.name}
+                className="rounded-circle border object-fit-cover flex-shrink-0"
+                style={{ width: `${size}px`, height: `${size}px` }}
+            />
+        );
+    }
+
+    const initial = candidate?.initial || (candidate?.name ? candidate.name.charAt(0).toUpperCase() : 'U');
+    return (
+        <span
+            className="rounded-circle bg-primary d-inline-flex align-items-center justify-content-center fw-bold flex-shrink-0"
+            style={{ width: `${size}px`, height: `${size}px`, fontSize: `${Math.round(size * 0.42)}px`, color: '#1c120c' }}
+        >
+            {initial}
+        </span>
+    );
+}
+
 export default function AtsBoard({
     jobTitle,
     minMatchScore,
     applicationsUrl,
     stageUrlTemplate,
+    notesUrlTemplate,
     analysisUrlTemplate,
+    reanalyzeUrlTemplate,
+    exportUrl,
     csrfToken,
 }) {
     const [applications, setApplications] = useState([]);
@@ -93,6 +119,10 @@ export default function AtsBoard({
     // Analysis modal state
     const [modalOpen, setModalOpen] = useState(false);
     const [analysisLoading, setAnalysisLoading] = useState(false);
+    const [reanalyzing, setReanalyzing] = useState(false);
+    const [showTranscript, setShowTranscript] = useState(false);
+    const [notesInput, setNotesInput] = useState('');
+    const [savingNotes, setSavingNotes] = useState(false);
     const [analysisError, setAnalysisError] = useState('');
     const [selectedAnalysis, setSelectedAnalysis] = useState(null);
 
@@ -246,6 +276,7 @@ export default function AtsBoard({
     const openAnalysisModal = async (applicationId) => {
         setModalOpen(true);
         setAnalysisLoading(true);
+        setShowTranscript(false);
         setAnalysisError('');
         setSelectedAnalysis(null);
 
@@ -259,6 +290,7 @@ export default function AtsBoard({
             }
             const data = await response.json();
             setSelectedAnalysis(data);
+            setNotesInput(data.recruiter_notes || '');
         } catch (err) {
             setAnalysisError(err.message || 'Unable to load analysis details.');
         } finally {
@@ -272,6 +304,69 @@ export default function AtsBoard({
             showToast('Interview link copied to clipboard.', 'success');
         } catch {
             showToast('Could not copy link automatically.', 'warning');
+        }
+    };
+
+    const handleReanalyze = async (applicationId) => {
+        if (!reanalyzeUrlTemplate || reanalyzing) return;
+        setReanalyzing(true);
+        try {
+            const response = await fetch(replaceId(reanalyzeUrlTemplate, applicationId), {
+                method: 'POST',
+                headers: {
+                    Accept: 'application/json',
+                    'X-CSRF-TOKEN': csrfToken,
+                },
+                credentials: 'same-origin',
+            });
+            const payload = await response.json();
+            if (!response.ok) {
+                throw new Error(payload.message || 'Unable to re-analyze CV.');
+            }
+            if (payload.application) {
+                setApplications((prev) =>
+                    prev.map((a) => (a.id === applicationId ? payload.application : a))
+                );
+            }
+            if (payload.stage_counts) {
+                setStageCounts(payload.stage_counts);
+            }
+            if (payload.analysis) {
+                setSelectedAnalysis(payload.analysis);
+                setNotesInput(payload.analysis.recruiter_notes || '');
+            }
+            showToast(payload.message || 'CV re-analyzed successfully.', 'success');
+        } catch (err) {
+            showToast(err.message || 'Re-analysis failed.', 'danger');
+        } finally {
+            setReanalyzing(false);
+        }
+    };
+
+    const handleSaveNotes = async (applicationId) => {
+        if (!notesUrlTemplate || savingNotes) return;
+        setSavingNotes(true);
+        try {
+            const response = await fetch(replaceId(notesUrlTemplate, applicationId), {
+                method: 'PATCH',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-CSRF-TOKEN': csrfToken,
+                },
+                credentials: 'same-origin',
+                body: JSON.stringify({ recruiter_notes: notesInput }),
+            });
+            const payload = await response.json();
+            if (!response.ok) {
+                throw new Error(payload.message || 'Could not save recruiter notes.');
+            }
+            setSelectedAnalysis((prev) => (prev ? { ...prev, recruiter_notes: payload.recruiter_notes } : prev));
+            showToast('Private recruiter notes saved.', 'success');
+        } catch (err) {
+            showToast(err.message || 'Failed to save notes.', 'danger');
+        } finally {
+            setSavingNotes(false);
         }
     };
 
@@ -306,12 +401,15 @@ export default function AtsBoard({
             <div key={app.id} className="card border shadow-sm h-100">
                 <div className="card-body p-3 d-flex flex-column gap-2">
                     <div className="d-flex justify-content-between align-items-start gap-2">
-                        <div className="min-w-0">
-                            <div className="fw-semibold text-dark text-truncate" title={app.candidate.name}>
-                                {app.candidate.name}
-                            </div>
-                            <div className="small text-muted text-truncate" title={app.candidate.email}>
-                                {app.candidate.email}
+                        <div className="d-flex align-items-center gap-2 min-w-0">
+                            <CandidateAvatar candidate={app.candidate} size={32} />
+                            <div className="min-w-0">
+                                <div className="fw-semibold text-dark text-truncate" title={app.candidate.name}>
+                                    {app.candidate.name}
+                                </div>
+                                <div className="small text-muted text-truncate" title={app.candidate.email}>
+                                    {app.candidate.email}
+                                </div>
                             </div>
                         </div>
                         <span
@@ -464,7 +562,13 @@ export default function AtsBoard({
                         Sorted by AI Match Score (highest first) &middot; Threshold: {minMatchScore}%
                     </div>
                 </div>
-                <div className="d-flex align-items-center gap-2">
+                <div className="d-flex flex-wrap align-items-center gap-2">
+                    {exportUrl && (
+                        <a href={exportUrl} className="btn btn-sm btn-outline-primary">
+                            <i className="bi bi-download me-1" />
+                            Export CSV
+                        </a>
+                    )}
                     <div className="btn-group btn-group-sm" role="group" aria-label="View mode">
                         <button
                             type="button"
@@ -750,9 +854,12 @@ export default function AtsBoard({
                                         <div className="d-flex flex-column gap-4">
                                             {/* Candidate & Stage Switcher */}
                                             <div className="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-3 pb-3 border-bottom">
-                                                <div>
-                                                    <div className="h5 fw-bold mb-0">{selectedAnalysis.candidate.name}</div>
-                                                    <div className="small text-muted">{selectedAnalysis.candidate.email}</div>
+                                                <div className="d-flex align-items-center gap-3">
+                                                    <CandidateAvatar candidate={selectedAnalysis.candidate} size={46} />
+                                                    <div>
+                                                        <div className="h5 fw-bold mb-0">{selectedAnalysis.candidate.name}</div>
+                                                        <div className="small text-muted">{selectedAnalysis.candidate.email}</div>
+                                                    </div>
                                                 </div>
                                                 <div className="d-flex align-items-center gap-2">
                                                     <label htmlFor="modal-stage-select" className="small text-muted mb-0">
@@ -804,6 +911,38 @@ export default function AtsBoard({
                                                     {selectedAnalysis.summary || 'Automated CV screening is still pending for this application.'}
                                                 </p>
                                             </div>
+
+                                            {/* Private Recruiter Notes */}
+                                            {notesUrlTemplate && (
+                                                <div className="border rounded-3 p-3">
+                                                    <div className="d-flex justify-content-between align-items-center mb-2">
+                                                        <label htmlFor="recruiter-notes-input" className="small fw-bold text-uppercase text-muted mb-0">
+                                                            <i className="bi bi-journal-text me-1" />
+                                                            Private Recruiter Notes
+                                                        </label>
+                                                        <span className="small text-muted">Internal only</span>
+                                                    </div>
+                                                    <textarea
+                                                        id="recruiter-notes-input"
+                                                        className="form-control form-control-sm mb-2"
+                                                        rows="2"
+                                                        maxLength={3000}
+                                                        placeholder="Add interview feedback, salary expectations, or hiring manager notes..."
+                                                        value={notesInput}
+                                                        onChange={(e) => setNotesInput(e.target.value)}
+                                                    />
+                                                    <div className="d-flex justify-content-end">
+                                                        <button
+                                                            type="button"
+                                                            className="btn btn-sm btn-primary"
+                                                            disabled={savingNotes}
+                                                            onClick={() => handleSaveNotes(selectedAnalysis.id)}
+                                                        >
+                                                            {savingNotes ? 'Saving...' : 'Save Notes'}
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            )}
 
                                             {/* Skills Breakdown */}
                                             <div className="row g-3">
@@ -942,7 +1081,7 @@ export default function AtsBoard({
                                                         )}
 
                                                         {(selectedAnalysis.interview.started_at || selectedAnalysis.interview.completed_at) && (
-                                                            <div className="d-flex flex-wrap gap-3 text-muted mt-1" style={{ fontSize: '0.78rem' }}>
+                                                            <div className="d-flex flex-wrap align-items-center gap-3 text-muted mt-1" style={{ fontSize: '0.78rem' }}>
                                                                 {selectedAnalysis.interview.started_at && (
                                                                     <span>
                                                                         <i className="bi bi-play-circle me-1" />
@@ -954,6 +1093,47 @@ export default function AtsBoard({
                                                                         <i className="bi bi-check-circle me-1" />
                                                                         Completed: {new Date(selectedAnalysis.interview.completed_at).toLocaleString()}
                                                                     </span>
+                                                                )}
+                                                                <span className={`badge rounded-pill ${(selectedAnalysis.interview.tab_switches || 0) === 0 ? 'text-bg-success' : 'text-bg-warning'}`}>
+                                                                    <i className="bi bi-shield-check me-1" />
+                                                                    Tab Switches: {selectedAnalysis.interview.tab_switches || 0}
+                                                                </span>
+                                                            </div>
+                                                        )}
+
+                                                        {selectedAnalysis.interview.messages?.length > 0 && (
+                                                            <div className="mt-2">
+                                                                <button
+                                                                    type="button"
+                                                                    className="btn btn-sm btn-outline-secondary"
+                                                                    onClick={() => setShowTranscript((prev) => !prev)}
+                                                                >
+                                                                    <i className={`bi ${showTranscript ? 'bi-chevron-up' : 'bi-chat-left-text'} me-1`} />
+                                                                    {showTranscript
+                                                                        ? 'Hide Full Q&A Transcript'
+                                                                        : `View Full Q&A Transcript (${selectedAnalysis.interview.messages.length} messages)`}
+                                                                </button>
+
+                                                                {showTranscript && (
+                                                                    <div className="mt-2 border rounded-3 p-3 bg-light d-flex flex-column gap-2" style={{ maxHeight: '280px', overflowY: 'auto' }}>
+                                                                        {selectedAnalysis.interview.messages.map((msg) => (
+                                                                            <div
+                                                                                key={msg.id}
+                                                                                className={`p-2 rounded-3 small ${
+                                                                                    msg.sender === 'ai'
+                                                                                        ? 'bg-white border'
+                                                                                        : 'bg-warning-subtle border border-warning-subtle'
+                                                                                }`}
+                                                                            >
+                                                                                <div className="fw-bold mb-1" style={{ fontSize: '0.72rem' }}>
+                                                                                    {msg.sender === 'ai'
+                                                                                        ? `AI Interviewer (Q${msg.question_number || ''})`
+                                                                                        : 'Candidate Answer'}
+                                                                                </div>
+                                                                                <div style={{ whiteSpace: 'pre-wrap' }}>{msg.message}</div>
+                                                                            </div>
+                                                                        ))}
+                                                                    </div>
                                                                 )}
                                                             </div>
                                                         )}
@@ -969,17 +1149,38 @@ export default function AtsBoard({
                                     )}
                                 </div>
 
-                                <div className="modal-footer">
+                                <div className="modal-footer flex-wrap gap-2">
                                     {selectedAnalysis && (
-                                        <a
-                                            href={selectedAnalysis.cv_download_url}
-                                            className="btn btn-outline-primary me-auto"
-                                        >
-                                            <i className="bi bi-file-earmark-pdf me-1" />
-                                            Download PDF Resume
-                                        </a>
+                                        <div className="d-flex flex-wrap gap-2 me-auto">
+                                            <a
+                                                href={selectedAnalysis.cv_download_url}
+                                                className="btn btn-outline-primary btn-sm"
+                                            >
+                                                <i className="bi bi-file-earmark-pdf me-1" />
+                                                Download CV
+                                            </a>
+                                            {reanalyzeUrlTemplate && (
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-outline-secondary btn-sm"
+                                                    disabled={reanalyzing}
+                                                    onClick={() => handleReanalyze(selectedAnalysis.id)}
+                                                >
+                                                    <i className="bi bi-arrow-repeat me-1" />
+                                                    {reanalyzing ? 'Re-Analyzing...' : 'Re-Analyze CV'}
+                                                </button>
+                                            )}
+                                            <button
+                                                type="button"
+                                                className="btn btn-outline-dark btn-sm"
+                                                onClick={() => window.print()}
+                                            >
+                                                <i className="bi bi-printer me-1" />
+                                                Print / PDF
+                                            </button>
+                                        </div>
                                     )}
-                                    <button type="button" className="btn btn-secondary" onClick={() => setModalOpen(false)}>
+                                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => setModalOpen(false)}>
                                         Close
                                     </button>
                                 </div>

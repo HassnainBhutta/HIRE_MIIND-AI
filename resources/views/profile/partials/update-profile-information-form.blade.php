@@ -6,9 +6,40 @@
         @csrf
     </form>
 
-    <form method="post" action="{{ route('profile.update') }}">
+    <form method="post" action="{{ route('profile.update') }}" enctype="multipart/form-data">
         @csrf
         @method('patch')
+
+        {{-- Profile Picture / Initials Avatar --}}
+        <div class="mb-4 d-flex flex-column flex-sm-row align-items-sm-center gap-3">
+            @if ($user->avatarUrl())
+                <img src="{{ $user->avatarUrl() }}" alt="{{ $user->name }}"
+                     class="rounded-circle border object-fit-cover flex-shrink-0"
+                     style="width: 68px; height: 68px;">
+            @else
+                <div class="rounded-circle bg-primary d-flex align-items-center justify-content-center fw-bold fs-4 flex-shrink-0"
+                     style="width: 68px; height: 68px; color: #1c120c;">
+                    {{ $user->initial() }}
+                </div>
+            @endif
+            <div class="flex-grow-1">
+                <label for="avatar" class="form-label fw-medium small mb-1">Profile Picture (Optional)</label>
+                <input id="avatar" name="avatar" type="file" accept="image/png,image/jpeg,image/webp"
+                       class="form-control form-control-sm @error('avatar') is-invalid @enderror">
+                <div class="form-text">JPG, PNG, or WebP (max 5 MB). Leave empty to keep your initials avatar.</div>
+                @error('avatar')
+                    <div class="invalid-feedback">{{ $message }}</div>
+                @enderror
+                @if ($user->avatarUrl())
+                    <div class="form-check mt-2">
+                        <input class="form-check-input" type="checkbox" name="remove_avatar" value="1" id="remove_avatar">
+                        <label class="form-check-label small text-danger" for="remove_avatar">
+                            Remove current picture (use initials avatar)
+                        </label>
+                    </div>
+                @endif
+            </div>
+        </div>
 
         <div class="mb-3">
             <label for="name" class="form-label fw-medium small">Name</label>

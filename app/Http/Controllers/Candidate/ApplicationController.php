@@ -7,6 +7,9 @@ use App\Jobs\ProcessCvWithAi;
 use App\Models\Application;
 use App\Models\Interview;
 use App\Models\Job;
+use App\Services\AiService;
+use App\Services\CvParserService;
+use App\Services\MailjetService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -217,7 +220,7 @@ class ApplicationController extends Controller
         $scoreStatus = trim((string) $request->input('score_status', ''));
 
         $query = $job->applications()
-            ->with(['candidate:id,name,email', 'interview']);
+            ->with(['candidate:id,name,email,avatar_path', 'interview']);
 
         if ($stage !== '' && $stage !== 'all' && in_array($stage, self::STAGES, true)) {
             $query->where('stage', $stage);
@@ -271,15 +274,16 @@ class ApplicationController extends Controller
     /**
      * JSON API: Update an application's ATS stage.
      */
-    public function apiUpdateStage(Request $request, Application $application): JsonResponse
+    public function apiUpdateStage(Request $request, Application $application, MailjetService $mailjet): JsonResponse
     {
-        $application->loadMissing(['job', 'candidate:id,name,email', 'interview']);
+        $application->loadMissing(['job', 'candidate:id,name,email,avatar_path', 'interview']);
         $this->authorizeRecruiterJob($request, $application->job);
 
         $validated = $request->validate([
             'stage' => ['required', 'string', 'in:' . implode(',', self::STAGES)],
         ]);
 
+        $previousStage = $application->stage;
         $newStage = $validated['stage'];
         $application->update(['stage' => $newStage]);
 
@@ -288,16 +292,23 @@ class ApplicationController extends Controller
                 $token = Str::random(48);
             } while (Interview::where('access_token', $token)->exists());
 
-            Interview::firstOrCreate(
+            $interview = Interview::firstOrCreate(
                 ['application_id' => $application->id],
                 [
                     'access_token' => $token,
                     'status' => 'pending',
                 ]
             );
+
+            if ($interview->wasRecentlyCreated) {
+                $application->setRelation('interview', $interview);
+                $mailjet->sendInterviewInvite($application);
+            }
+        } elseif ($previousStage !== $newStage && in_array($newStage, ['hired', 'rejected'], true)) {
+            $mailjet->sendStageDecisionEmail($application);
         }
 
-        $application->refresh()->load(['candidate:id,name,email', 'interview']);
+        $application->refresh()->load(['candidate:id,name,email,avatar_path', 'interview']);
 
         return response()->json([
             'message' => 'Application stage updated to ' . ucwords(str_replace('_', ' ', $newStage)) . '.',
@@ -307,16 +318,127 @@ class ApplicationController extends Controller
     }
 
     /**
+     * JSON API: Save private recruiter notes for an application.
+     */
+    public function apiUpdateNotes(Request $request, Application $application): JsonResponse
+    {
+        $application->loadMissing('job');
+        $this->authorizeRecruiterJob($request, $application->job);
+
+        $validated = $request->validate([
+            'recruiter_notes' => ['nullable', 'string', 'max:3000'],
+        ]);
+
+        $notes = trim((string) ($validated['recruiter_notes'] ?? ''));
+        $application->update([
+            'recruiter_notes' => $notes !== '' ? $notes : null,
+        ]);
+
+        return response()->json([
+            'message' => 'Recruiter notes saved.',
+            'recruiter_notes' => $application->recruiter_notes,
+        ]);
+    }
+
+    /**
+     * Export all applicants for a job as an Excel-friendly CSV file.
+     */
+    public function exportCsv(Request $request, Job $job): StreamedResponse
+    {
+        $this->authorizeRecruiterJob($request, $job);
+
+        $applications = $job->applications()
+            ->with(['candidate:id,name,email', 'interview'])
+            ->orderByRaw('ai_match_score IS NULL ASC')
+            ->orderByDesc('ai_match_score')
+            ->latest('id')
+            ->get();
+
+        $filename = Str::slug($job->title) . '-applicants-' . now()->format('Y-m-d') . '.csv';
+
+        return response()->streamDownload(function () use ($applications) {
+            $handle = fopen('php://output', 'w');
+            // UTF-8 BOM for clean Excel compatibility
+            fwrite($handle, "\xEF\xBB\xBF");
+
+            fputcsv($handle, [
+                'Candidate Name',
+                'Email',
+                'Stage',
+                'AI Match Score (%)',
+                'Matched Skills',
+                'Missing Skills',
+                'Interview Status',
+                'Interview Score (%)',
+                'Applied At',
+            ]);
+
+            foreach ($applications as $app) {
+                fputcsv($handle, [
+                    $app->candidate->name,
+                    $app->candidate->email,
+                    ucwords(str_replace('_', ' ', $app->stage)),
+                    $app->ai_match_score ?? 'Pending',
+                    implode(', ', $app->ai_matched_skills ?? []),
+                    implode(', ', $app->ai_missing_skills ?? []),
+                    $app->interview ? ucwords(str_replace('_', ' ', $app->interview->status)) : 'Not Scheduled',
+                    $app->interview?->ai_overall_score ?? '-',
+                    $app->created_at?->format('Y-m-d H:i') ?? '',
+                ]);
+            }
+
+            fclose($handle);
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
+    }
+
+    /**
+     * JSON API: Re-run CV parsing & AI evaluation on demand for an application.
+     */
+    public function apiReanalyze(
+        Request $request,
+        Application $application,
+        CvParserService $cvParser,
+        AiService $aiService,
+        MailjetService $mailjet
+    ): JsonResponse {
+        $application->loadMissing(['job', 'candidate:id,name,email,avatar_path', 'interview']);
+        $this->authorizeRecruiterJob($request, $application->job);
+
+        (new ProcessCvWithAi($application))->handle($cvParser, $aiService, $mailjet);
+
+        $application->refresh()->load(['job', 'candidate:id,name,email,avatar_path', 'interview.messages']);
+
+        return response()->json([
+            'message' => "CV re-analyzed (Match Score: {$application->ai_match_score}%).",
+            'application' => $this->formatApplicationForAts($application),
+            'stage_counts' => $this->stageCountsForJob($application->job),
+            'analysis' => $this->buildAnalysisPayload($application),
+        ]);
+    }
+
+    /**
      * JSON API: Fetch full AI analysis and interview details for an application.
      */
     public function apiAnalysis(Request $request, Application $application): JsonResponse
     {
-        $application->loadMissing(['job', 'candidate:id,name,email', 'interview']);
+        $application->loadMissing(['job', 'candidate:id,name,email,avatar_path', 'interview.messages']);
         $this->authorizeRecruiterJob($request, $application->job);
 
+        return response()->json($this->buildAnalysisPayload($application));
+    }
+
+    /**
+     * Build the full AI analysis & transcript payload for the Recruiter ATS modal.
+     *
+     * @return array<string, mixed>
+     */
+    protected function buildAnalysisPayload(Application $application): array
+    {
         $interview = $application->interview;
 
-        return response()->json([
+        return [
             'id' => $application->id,
             'stage' => $application->stage,
             'created_at' => $application->created_at?->toIso8601String(),
@@ -325,6 +447,8 @@ class ApplicationController extends Controller
                 'id' => $application->candidate->id,
                 'name' => $application->candidate->name,
                 'email' => $application->candidate->email,
+                'avatar_url' => $application->candidate->avatarUrl(),
+                'initial' => $application->candidate->initial(),
             ],
             'job' => [
                 'id' => $application->job->id,
@@ -336,6 +460,7 @@ class ApplicationController extends Controller
             'matched_skills' => $application->ai_matched_skills ?? [],
             'missing_skills' => $application->ai_missing_skills ?? [],
             'summary' => $application->ai_summary,
+            'recruiter_notes' => $application->recruiter_notes,
             'has_raw_text' => ! empty($application->cv_raw_text),
             'cv_download_url' => route('applications.cv.download', $application),
             'interview' => $interview ? [
@@ -345,13 +470,20 @@ class ApplicationController extends Controller
                 'status' => $interview->status,
                 'ai_overall_score' => $interview->ai_overall_score,
                 'ai_evaluation_report' => $interview->ai_evaluation_report,
+                'tab_switches' => (int) ($interview->tab_switches ?? 0),
                 'hiring_recommendation' => $interview->status === 'completed'
                     ? $this->extractHiringRecommendation($interview->ai_evaluation_report, $interview->ai_overall_score)
                     : null,
                 'started_at' => $interview->started_at?->toIso8601String(),
                 'completed_at' => $interview->completed_at?->toIso8601String(),
+                'messages' => $interview->messages->map(fn ($msg) => [
+                    'id' => $msg->id,
+                    'sender' => $msg->sender,
+                    'message' => $msg->message,
+                    'question_number' => $msg->question_number,
+                ])->values()->all(),
             ] : null,
-        ]);
+        ];
     }
 
     /**
@@ -382,6 +514,8 @@ class ApplicationController extends Controller
                 'id' => $application->candidate->id,
                 'name' => $application->candidate->name,
                 'email' => $application->candidate->email,
+                'avatar_url' => $application->candidate->avatarUrl(),
+                'initial' => $application->candidate->initial(),
             ],
             'ai_match_score' => $application->ai_match_score,
             'ai_matched_skills' => $application->ai_matched_skills ?? [],

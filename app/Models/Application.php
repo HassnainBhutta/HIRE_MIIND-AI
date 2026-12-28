@@ -25,6 +25,7 @@ class Application extends Model
         'ai_matched_skills',
         'ai_missing_skills',
         'ai_summary',
+        'recruiter_notes',
         'stage',
     ];
 

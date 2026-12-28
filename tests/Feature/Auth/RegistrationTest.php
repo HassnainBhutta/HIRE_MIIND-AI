@@ -4,6 +4,7 @@ namespace Tests\Feature\Auth;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Config;
 use Tests\TestCase;
 
 class RegistrationTest extends TestCase
@@ -23,6 +24,9 @@ class RegistrationTest extends TestCase
 
     public function test_new_users_can_register(): void
     {
+        Config::set('services.mailjet.api_key', '');
+        Config::set('services.mailjet.secret_key', '');
+
         $response = $this->post('/register', [
             'name' => 'Test User',
             'email' => 'test@example.com',
@@ -36,11 +40,16 @@ class RegistrationTest extends TestCase
         $user = User::where('email', 'test@example.com')->firstOrFail();
         $this->assertSame('candidate', $user->role);
         $this->assertNull($user->company_name);
-        $response->assertRedirect(route('jobs.index', absolute: false));
+        $this->assertNull($user->email_verified_at);
+        $this->assertNotNull($user->registration_otp);
+        $response->assertRedirect(route('otp.notice'));
     }
 
-    public function test_recruiter_can_register_with_company_name_and_redirects_to_dashboard(): void
+    public function test_recruiter_can_register_with_company_name_and_redirects_to_otp(): void
     {
+        Config::set('services.mailjet.api_key', '');
+        Config::set('services.mailjet.secret_key', '');
+
         $response = $this->post('/register', [
             'name' => 'Hiring Manager',
             'email' => 'hr@acme.test',
@@ -54,7 +63,8 @@ class RegistrationTest extends TestCase
         $user = User::where('email', 'hr@acme.test')->firstOrFail();
         $this->assertSame('recruiter', $user->role);
         $this->assertSame('Acme Hiring Corp', $user->company_name);
-        $response->assertRedirect(route('recruiter.dashboard', absolute: false));
+        $this->assertNull($user->email_verified_at);
+        $response->assertRedirect(route('otp.notice'));
     }
 
     public function test_recruiter_registration_requires_company_name(): void

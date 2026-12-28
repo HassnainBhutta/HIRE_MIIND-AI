@@ -9,6 +9,7 @@ if (container) {
         stateUrl: container.dataset.stateUrl,
         startUrl: container.dataset.startUrl,
         messageUrl: container.dataset.messageUrl,
+        tabSwitchUrl: container.dataset.tabSwitchUrl,
         jobsUrl: container.dataset.jobsUrl,
         logoUrl: container.dataset.logoUrl || '/images/logo.png',
         csrfToken:

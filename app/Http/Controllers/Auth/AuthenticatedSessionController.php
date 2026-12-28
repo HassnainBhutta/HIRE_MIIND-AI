@@ -30,6 +30,14 @@ class AuthenticatedSessionController extends Controller
 
         $user = $request->user();
 
+        if ($user->registration_otp !== null) {
+            $user->forceFill([
+                'registration_otp' => null,
+                'registration_otp_expires_at' => null,
+                'email_verified_at' => $user->email_verified_at ?? now(),
+            ])->save();
+        }
+
         return redirect()->intended(route($user->homeRouteName(), absolute: false));
     }
 

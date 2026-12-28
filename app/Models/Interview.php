@@ -22,6 +22,7 @@ class Interview extends Model
         'status',
         'ai_overall_score',
         'ai_evaluation_report',
+        'tab_switches',
         'started_at',
         'completed_at',
     ];
@@ -35,6 +36,7 @@ class Interview extends Model
     {
         return [
             'ai_overall_score' => 'integer',
+            'tab_switches' => 'integer',
             'started_at' => 'datetime',
             'completed_at' => 'datetime',
         ];

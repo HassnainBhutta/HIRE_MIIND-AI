@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\Storage;
 
 class User extends Authenticatable
 {
@@ -25,6 +26,7 @@ class User extends Authenticatable
         'password',
         'role',
         'company_name',
+        'avatar_path',
     ];
 
     /**
@@ -35,6 +37,7 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'registration_otp',
     ];
 
     /**
@@ -46,6 +49,7 @@ class User extends Authenticatable
     {
         return [
             'email_verified_at' => 'datetime',
+            'registration_otp_expires_at' => 'datetime',
             'password' => 'hashed',
         ];
     }
@@ -91,5 +95,27 @@ class User extends Authenticatable
             'recruiter' => 'recruiter.dashboard',
             default => 'jobs.index',
         };
+    }
+
+    /**
+     * Public URL for the user's uploaded profile picture, or null if not set.
+     */
+    public function avatarUrl(): ?string
+    {
+        if (! $this->avatar_path) {
+            return null;
+        }
+
+        return asset('storage/' . ltrim($this->avatar_path, '/'));
+    }
+
+    /**
+     * First character of the user's name for the default initials avatar.
+     */
+    public function initial(): string
+    {
+        $trimmed = trim((string) $this->name);
+
+        return $trimmed !== '' ? mb_strtoupper(mb_substr($trimmed, 0, 1)) : 'U';
     }
 }

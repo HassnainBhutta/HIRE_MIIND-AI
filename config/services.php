@@ -42,4 +42,11 @@ return [
         'timeout' => (int) env('AI_TIMEOUT', 30),
     ],
 
+    'mailjet' => [
+        'api_key' => env('MAILJET_API_KEY'),
+        'secret_key' => env('MAILJET_SECRET_KEY'),
+        'from_email' => env('MAIL_FROM_ADDRESS', 'hello@example.com'),
+        'from_name' => env('MAIL_FROM_NAME', 'HIRE_MIIND AI'),
+    ],
+
 ];

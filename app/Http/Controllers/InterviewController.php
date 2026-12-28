@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Interview;
 use App\Models\InterviewMessage;
 use App\Services\AiService;
+use App\Services\MailjetService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -86,7 +87,7 @@ class InterviewController extends Controller
     /**
      * JSON API: Submit a candidate answer, ask the next AI question, or auto-complete & evaluate.
      */
-    public function submitMessage(Request $request, string $token, AiService $aiService): JsonResponse
+    public function submitMessage(Request $request, string $token, AiService $aiService, MailjetService $mailjet): JsonResponse
     {
         $interview = $this->findInterviewByToken($token);
 
@@ -150,6 +151,8 @@ class InterviewController extends Controller
 
             $interview->refresh()->load(['application.job.recruiter', 'application.candidate', 'messages']);
 
+            $mailjet->sendInterviewCompletedToRecruiter($interview);
+
             return response()->json(array_merge(
                 $this->buildStatePayload($interview),
                 [
@@ -178,6 +181,22 @@ class InterviewController extends Controller
         $interview->refresh()->load(['application.job.recruiter', 'application.candidate', 'messages']);
 
         return response()->json($this->buildStatePayload($interview));
+    }
+
+    /**
+     * JSON API: Record a tab-switch integrity event while an interview is in progress.
+     */
+    public function recordTabSwitch(string $token): JsonResponse
+    {
+        $interview = $this->findInterviewByToken($token);
+
+        if ($interview->status === 'in_progress') {
+            $interview->increment('tab_switches');
+        }
+
+        return response()->json([
+            'tab_switches' => (int) ($interview->refresh()->tab_switches ?? 0),
+        ]);
     }
 
     /**

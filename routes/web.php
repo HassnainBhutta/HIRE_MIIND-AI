@@ -28,6 +28,7 @@ Route::prefix('interview')->name('interview.')->group(function () {
     Route::get('/{token}/state', [InterviewController::class, 'state'])->name('api.state');
     Route::post('/{token}/start', [InterviewController::class, 'start'])->name('api.start');
     Route::post('/{token}/message', [InterviewController::class, 'submitMessage'])->name('api.message');
+    Route::post('/{token}/tab-switch', [InterviewController::class, 'recordTabSwitch'])->name('api.tab-switch');
 });
 
 // Role-based dashboard redirect
@@ -50,6 +51,7 @@ Route::middleware(['auth', 'role:recruiter,admin'])
     ->group(function () {
         Route::get('/dashboard', [JobController::class, 'dashboard'])->name('dashboard');
         Route::patch('/jobs/{job}/toggle-status', [JobController::class, 'toggleStatus'])->name('jobs.toggle-status');
+        Route::get('/jobs/{job}/export', [ApplicationController::class, 'exportCsv'])->name('jobs.export');
         Route::resource('jobs', JobController::class);
 
         // JSON API endpoints powering the React ATS Board
@@ -58,8 +60,12 @@ Route::middleware(['auth', 'role:recruiter,admin'])
                 ->name('jobs.applications.index');
             Route::patch('/applications/{application}/stage', [ApplicationController::class, 'apiUpdateStage'])
                 ->name('applications.stage.update');
+            Route::patch('/applications/{application}/notes', [ApplicationController::class, 'apiUpdateNotes'])
+                ->name('applications.notes.update');
             Route::get('/applications/{application}/analysis', [ApplicationController::class, 'apiAnalysis'])
                 ->name('applications.analysis');
+            Route::post('/applications/{application}/reanalyze', [ApplicationController::class, 'apiReanalyze'])
+                ->name('applications.reanalyze');
         });
     });
 

@@ -283,6 +283,56 @@
         </div>
     </section>
 
+    {{-- Executive FAQ Section --}}
+    <section class="py-5">
+        <div class="container" style="max-width: 820px;">
+            <div class="text-center mb-4">
+                <span class="badge hm-skill-badge rounded-pill px-3 py-2 mb-2">FAQ</span>
+                <h2 class="h3 fw-bold mb-1">Frequently Asked Questions</h2>
+                <p class="text-muted small mb-0">Everything hiring teams and candidates ask before getting started.</p>
+            </div>
+
+            <div class="accordion shadow-sm" id="landingFaq">
+                <div class="accordion-item">
+                    <h3 class="accordion-header">
+                        <button class="accordion-button fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#faq1">
+                            How fast are uploaded PDF resumes evaluated?
+                        </button>
+                    </h3>
+                    <div id="faq1" class="accordion-collapse collapse show" data-bs-parent="#landingFaq">
+                        <div class="accordion-body small text-secondary">
+                            Resumes are parsed and scored immediately upon submission. Candidates receive instant feedback, and qualified applicants are invited to the AI Interview right away.
+                        </div>
+                    </div>
+                </div>
+                <div class="accordion-item">
+                    <h3 class="accordion-header">
+                        <button class="accordion-button collapsed fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#faq2">
+                            How does the Automated AI Interview work?
+                        </button>
+                    </h3>
+                    <div id="faq2" class="accordion-collapse collapse" data-bs-parent="#landingFaq">
+                        <div class="accordion-body small text-secondary">
+                            Candidates open their private token-secured link and answer 6 tailored technical and behavioral questions. Once finished, the platform generates an overall score, strengths/weaknesses report, and a clear Hire / No Hire recommendation for the recruiter.
+                        </div>
+                    </div>
+                </div>
+                <div class="accordion-item">
+                    <h3 class="accordion-header">
+                        <button class="accordion-button collapsed fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#faq3">
+                            Can recruiters export reports and collaborate internally?
+                        </button>
+                    </h3>
+                    <div id="faq3" class="accordion-collapse collapse" data-bs-parent="#landingFaq">
+                        <div class="accordion-body small text-secondary">
+                            Yes. Recruiters can export all ranked applicants to Excel-ready CSV, print or save individual AI evaluation reports as PDF, and store private internal recruiter notes.
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
     {{-- Dual CTA Band --}}
     <section class="py-5">
         <div class="container">

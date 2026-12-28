@@ -6,6 +6,7 @@ use App\Models\Application;
 use App\Models\Interview;
 use App\Services\AiService;
 use App\Services\CvParserService;
+use App\Services\MailjetService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
@@ -35,7 +36,7 @@ class ProcessCvWithAi implements ShouldQueue
     /**
      * Execute the job: parse PDF, evaluate CV via AI, and auto-create an interview if qualified.
      */
-    public function handle(CvParserService $cvParser, AiService $aiService): void
+    public function handle(CvParserService $cvParser, AiService $aiService, ?MailjetService $mailjet = null): void
     {
         $application = $this->application->fresh(['job', 'interview']);
 
@@ -111,6 +112,11 @@ class ProcessCvWithAi implements ShouldQueue
                     'status' => 'pending',
                 ]
             );
+
+            if ($interview->wasRecentlyCreated) {
+                $application->setRelation('interview', $interview);
+                ($mailjet ?? app(MailjetService::class))->sendInterviewInvite($application);
+            }
 
             Log::info('ProcessCvWithAi: Candidate qualified; interview ready.', [
                 'application_id' => $application->id,

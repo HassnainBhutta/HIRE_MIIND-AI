@@ -73,10 +73,16 @@
                     <li class="nav-item dropdown">
                         <a class="nav-link dropdown-toggle d-flex align-items-center gap-2 text-white" href="#"
                            id="userMenu" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-                            <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-primary bg-opacity-75 text-white fw-semibold"
-                                  style="width: 30px; height: 30px; font-size: 0.8rem;">
-                                {{ strtoupper(substr(Auth::user()->name, 0, 1)) }}
-                            </span>
+                            @if (Auth::user()->avatarUrl())
+                                <img src="{{ Auth::user()->avatarUrl() }}" alt="{{ Auth::user()->name }}"
+                                     class="rounded-circle border border-warning border-opacity-50 object-fit-cover"
+                                     style="width: 32px; height: 32px;">
+                            @else
+                                <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-primary fw-bold"
+                                      style="width: 32px; height: 32px; font-size: 0.85rem; color: #1c120c;">
+                                    {{ Auth::user()->initial() }}
+                                </span>
+                            @endif
                             <span class="d-lg-inline">{{ Auth::user()->name }}</span>
                             <span class="badge rounded-pill text-bg-light text-uppercase" style="font-size: 0.65rem;">
                                 {{ Auth::user()->role }}
